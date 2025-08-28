@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Editor de Sprites Retro (HTML/CSS/JS)</title>
+  <style>
+    :root{
+      --bg: #0f1220; --panel:#171a2b; --ink:#e6e7ef; --muted:#a3a6b8; --accent:#7c5cff; --radius:18px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Inter", Arial;
+      background: radial-gradient(1200px 800px at 15% -10%, #1a1e36 0 40%, transparent 60%),
+                  radial-gradient(900px 600px at 120% 0%, #1b1f3c 0 50%, transparent 70%), var(--bg);
+      color:var(--ink); display:grid; place-items:center; padding:20px}
+    .app{width:min(1100px,100%); display:grid; gap:16px}
+    h1{margin:0; font-size:clamp(20px,3.2vw,32px)}
+    .sub{color:var(--muted)}
+    .panel{background: linear-gradient(180deg, #1c2040 0%, #121530 100%); border:1px solid #2b2f59; border-radius:var(--radius); box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.03); padding:14px}
+    .toolbar{display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+    .group{display:flex; gap:8px; align-items:center; background:#0f1330; border:1px solid #262a52; padding:8px 10px; border-radius:12px}
+    label{color:var(--muted)}
+    button{background: linear-gradient(180deg, #7c5cff, #5d3dff); color:white; border:0; border-radius:12px; padding:10px 12px; font-weight:600; cursor:pointer; box-shadow:0 8px 18px rgba(124,92,255,.35)}
+    button.secondary{background:#0f1330; color:var(--ink); border:1px solid #2a2e57; box-shadow:none}
+    button.ghost{background:transparent; border:1px solid #2a2e57}
+    .sep{width:1px; height:28px; background:#2a2e57; margin:0 6px}
+    input[type="range"]{accent-color:var(--accent)}
+    .palette{display:flex; gap:6px; flex-wrap:wrap}
+    .swatch{width:22px; height:22px; border-radius:6px; border:1px solid rgba(255,255,255,.25); cursor:pointer}
+    .swatch.active{outline:2px solid var(--accent)}
+    .canvas-wrap{display:grid; place-items:center; padding:18px; border:1px solid #2b2f59; border-radius:var(--radius); background:
+      linear-gradient(45deg, #11152e 25%, transparent 25%, transparent 75%, #11152e 75%),
+      linear-gradient(45deg, #11152e 25%, transparent 25%, transparent 75%, #11152e 75%);
+      background-color:#0b0f28; background-size:24px 24px; background-position:0 0, 12px 12px;
+    }
+    canvas{image-rendering: pixelated; image-rendering: crisp-edges; border-radius:10px; background: transparent}
+    .status{color:var(--muted); font-size:.9rem; display:flex; gap:12px; flex-wrap:wrap}
+    .kbd{font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background:#0f1330; border:1px solid #2a2e57; padding:2px 6px; border-radius:6px}
+    .cols{display:grid; grid-template-columns: 1.4fr .6fr; gap:16px}
+    @media (max-width: 900px){ .cols{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Editor de Sprites Retro</h1>
+      <div class="sub">Pinta píxel a píxel (8–64) con herramientas de lápiz, borrador, cuentagotas y relleno. Exporta PNG con transparencia.</div>
+    </header>
+
+    <section class="panel toolbar">
+      <div class="group" title="Herramientas">
+        <button class="secondary" id="tool-pencil">✏️ Lápiz</button>
+        <button class="secondary" id="tool-eraser">🧽 Borrador</button>
+        <button class="secondary" id="tool-dropper">🎯 Cuentagotas</button>
+        <button class="secondary" id="tool-fill">🪣 Relleno</button>
+      </div>
+
+      <div class="group">
+        <label for="scale">Tamaño del píxel</label>
+        <input id="scale" type="range" min="6" max="48" step="2" value="24"> <span id="scaleVal">24</span>px
+      </div>
+
+      <div class="group">
+        <label for="w">Ancho</label><input id="w" type="number" min="8" max="64" value="16" style="width:64px">
+        <label for="h">Alto</label><input id="h" type="number" min="8" max="64" value="16" style="width:64px">
+        <button id="resize" class="ghost" title="Cambia el tamaño (se limpia el lienzo)">Aplicar tamaño</button>
+      </div>
+
+      <div class="group">
+        <label for="grid">Cuadrícula</label><input id="grid" type="checkbox" checked>
+        <label for="bg">Fondo ajedrezado</label><input id="bg" type="checkbox" checked>
+      </div>
+
+      <div class="group">
+        <button id="undo" class="ghost">↶ Deshacer</button>
+        <button id="redo" class="ghost">↷ Rehacer</button>
+        <button id="clear" class="ghost">🗑️ Limpiar</button>
+      </div>
+
+      <div class="group">
+        <button id="exportPNG">⬇️ PNG</button>
+        <button id="exportJSON" class="secondary">⬇️ JSON</button>
+        <input id="importJSON" type="file" accept="application/json" style="display:none">
+        <button id="importBtn" class="secondary">⬆️ Importar JSON</button>
+      </div>
+    </section>
+
+    <div class="cols">
+      <section class="panel canvas-wrap" id="wrap">
+        <canvas id="canvas" width="384" height="384" aria-label="Editor de sprite"></canvas>
+      </section>
+
+      <section class="panel">
+        <div class="group" style="flex-wrap:wrap">
+          <label>Paleta</label>
+          <div class="palette" id="palette"></div>
+          <input type="color" id="colorPicker" value="#c0392b" title="Elegir color" />
+          <button id="addColor" class="ghost">+ Añadir</button>
+        </div>
+        <div class="status" id="status"></div>
+        <div class="status">
+          <span>Consejos:</span>
+          <span class="kbd">clic y arrastra</span> pinta •
+          <span class="kbd">clic derecho</span> borra •
+          <span class="kbd">Mayús</span> trazo recto •
+          <span class="kbd">Ctrl/Cmd+Z</span> deshacer, <span class="kbd">Ctrl/Cmd+Y</span> rehacer
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    // ====== Estado ======
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    let W = 16, H = 16, SCALE = 24;
+    let showGrid = true, showBG = true;
+    let pixels = createPixels(W,H); // matriz de colores o null
+
+    // Herramientas
+    const Tools = { PENCIL:'pencil', ERASER:'eraser', DROPPER:'dropper', FILL:'fill' };
+    let tool = Tools.PENCIL;
+    let currentColor = '#c0392b';
+    let isDown = false; let lastCell = null; let shiftLineStart = null;
+
+    // Historial
+    const undoStack = []; const redoStack = []; const MAX_STACK = 50;
+
+    // UI refs
+    const scaleEl = document.getElementById('scale');
+    const scaleVal = document.getElementById('scaleVal');
+    const gridEl = document.getElementById('grid');
+    const bgEl = document.getElementById('bg');
+    const statusEl = document.getElementById('status');
+
+    // ====== Paleta ======
+    const DEFAULT_PALETTE = ['#1b1b1b','#c0392b','#1f5aa6','#f1c40f','#7b3f00','#f3c99b','#ffffff','#00c853','#ff6d00'];
+    const paletteEl = document.getElementById('palette');
+    const colorPicker = document.getElementById('colorPicker');
+    const addColorBtn = document.getElementById('addColor');
+    let palette = [...DEFAULT_PALETTE];
+    function renderPalette(){
+      paletteEl.innerHTML = '';
+      palette.forEach((c,i)=>{
+        const d = document.createElement('div');
+        d.className = 'swatch' + (c.toLowerCase()===currentColor.toLowerCase()?' active':'');
+        d.style.background = c; d.title = c;
+        d.onclick = ()=>{ currentColor = c; renderPalette(); };
+        paletteEl.appendChild(d);
+      });
+    }
+    addColorBtn.onclick = ()=>{ if(!palette.includes(colorPicker.value)) palette.push(colorPicker.value); currentColor = colorPicker.value; renderPalette(); };
+    renderPalette();
+
+    // ====== Lienzo ======
+    function createPixels(w,h){ return Array.from({length:h},()=>Array.from({length:w},()=>null)); }
+
+    function pushUndo(){
+      undoStack.push(JSON.stringify(pixels));
+      if(undoStack.length>MAX_STACK) undoStack.shift();
+      redoStack.length = 0;
+    }
+
+    function setPixel(x,y,color){ if(x<0||y<0||x>=W||y>=H) return; pixels[y][x]=color; }
+    function getPixel(x,y){ if(x<0||y<0||x>=W||y>=H) return null; return pixels[y][x]; }
+
+    function lineDraw(x0,y0,x1,y1,color){
+      const dx = Math.abs(x1-x0), sx = x0<x1?1:-1;
+      const dy = -Math.abs(y1-y0), sy = y0<y1?1:-1;
+      let err = dx+dy;
+      while(true){ setPixel(x0,y0,color); if(x0===x1 && y0===y1) break; const e2 = 2*err; if(e2>=dy){ err+=dy; x0+=sx;} if(e2<=dx){ err+=dx; y0+=sy; } }
+    }
+
+    function floodFill(x,y,target,replace){
+      if(target===replace) return; const q=[[x,y]]; const seen=new Set();
+      while(q.length){ const [cx,cy]=q.pop(); const key=cx+','+cy; if(seen.has(key)) continue; seen.add(key);
+        const cur=getPixel(cx,cy); if(cur!==target) continue; setPixel(cx,cy,replace);
+        if(cx>0) q.push([cx-1,cy]); if(cx<W-1) q.push([cx+1,cy]); if(cy>0) q.push([cx,cy-1]); if(cy<H-1) q.push([cx,cy+1]);
+      }
+    }
+
+    function draw(){
+      canvas.width = W*SCALE; canvas.height = H*SCALE; ctx.imageSmoothingEnabled=false; ctx.clearRect(0,0,canvas.width,canvas.height);
+      for(let y=0;y<H;y++){
+        for(let x=0;x<W;x++){
+          const c = pixels[y][x]; if(!c) continue; ctx.fillStyle=c; ctx.fillRect(x*SCALE, y*SCALE, SCALE, SCALE);
+        }
+      }
+      if(showGrid){
+        ctx.save(); ctx.globalAlpha=.25; ctx.strokeStyle='#000';
+        for(let x=0;x<=W;x++){ ctx.beginPath(); ctx.moveTo(x*SCALE+.5,0); ctx.lineTo(x*SCALE+.5,H*SCALE); ctx.stroke(); }
+        for(let y=0;y<=H;y++){ ctx.beginPath(); ctx.moveTo(0,y*SCALE+.5); ctx.lineTo(W*SCALE,y*SCALE+.5); ctx.stroke(); }
+        ctx.restore();
+      }
+      statusEl.textContent = `Tamaño: ${W}×${H} · Herramienta: ${tool} · Color: ${currentColor}`;
+    }
+
+    function cellFromEvent(ev){
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor((ev.clientX - rect.left) / SCALE);
+      const y = Math.floor((ev.clientY - rect.top) / SCALE);
+      return {x,y};
+    }
+
+    function applyTool(x,y){
+      if(x<0||y<0||x>=W||y>=H) return;
+      if(tool===Tools.PENCIL){ setPixel(x,y,currentColor); }
+      else if(tool===Tools.ERASER){ setPixel(x,y,null); }
+      else if(tool===Tools.DROPPER){ const c=getPixel(x,y); if(c){ currentColor=c; renderPalette(); } }
+      else if(tool===Tools.FILL){ const target=getPixel(x,y); pushUndo(); floodFill(x,y,target,currentColor); draw(); }
+    }
+
+    // Interacciones mouse
+    canvas.addEventListener('contextmenu', e=> e.preventDefault());
+
+    canvas.addEventListener('mousedown', (e)=>{
+      const {x,y} = cellFromEvent(e);
+      if(tool===Tools.FILL){ applyTool(x,y); return; }
+      pushUndo(); isDown = true; lastCell = {x,y}; if(e.shiftKey){ shiftLineStart = {x,y}; } else { applyTool(x,y); draw(); }
+    });
+
+    canvas.addEventListener('mousemove', (e)=>{
+      if(!isDown) return; const {x,y} = cellFromEvent(e);
+      if(e.shiftKey && shiftLineStart){
+        // previsualización simple: redibuja desde undo top y traza línea
+        const base = JSON.parse(undoStack[undoStack.length-1]); pixels = base; lineDraw(shiftLineStart.x, shiftLineStart.y, x, y, tool===Tools.ERASER?null:currentColor);
+      }else{
+        const color = tool===Tools.ERASER?null:currentColor;
+        const lx = lastCell?.x, ly = lastCell?.y; if(lx!=null){ lineDraw(lx,ly,x,y,color); } else { setPixel(x,y,color); }
+        lastCell = {x,y};
+      }
+      draw();
+    });
+
+    window.addEventListener('mouseup', ()=>{ isDown=false; lastCell=null; shiftLineStart=null; });
+
+    // ====== Controles ======
+    function setTool(t){ tool=t; draw(); highlightTool(); }
+    function highlightTool(){
+      ['tool-pencil','tool-eraser','tool-dropper','tool-fill'].forEach(id=>{ const el=document.getElementById(id); el.classList.remove('active'); el.classList.add('secondary'); });
+      const map={pencil:'tool-pencil', eraser:'tool-eraser', dropper:'tool-dropper', fill:'tool-fill'}; document.getElementById(map[tool]).classList.remove('secondary');
+    }
+    document.getElementById('tool-pencil').onclick = ()=> setTool(Tools.PENCIL);
+    document.getElementById('tool-eraser').onclick = ()=> setTool(Tools.ERASER);
+    document.getElementById('tool-dropper').onclick = ()=> setTool(Tools.DROPPER);
+    document.getElementById('tool-fill').onclick = ()=> setTool(Tools.FILL);
+
+    scaleEl.oninput = (e)=>{ SCALE = parseInt(e.target.value,10); scaleVal.textContent=SCALE; draw(); };
+    gridEl.onchange = (e)=>{ showGrid = e.target.checked; draw(); };
+    bgEl.onchange = (e)=>{
+      showBG = e.target.checked; const wrap = document.getElementById('wrap');
+      wrap.style.background = showBG
+        ? "linear-gradient(45deg, #11152e 25%, transparent 25%, transparent 75%, #11152e 75%),"+
+          "linear-gradient(45deg, #11152e 25%, transparent 25%, transparent 75%, #11152e 75%)"
+        : 'none';
+      wrap.style.backgroundColor = '#0b0f28';
+    };
+
+    document.getElementById('resize').onclick = ()=>{
+      const w = clamp(parseInt(document.getElementById('w').value,10),8,64);
+      const h = clamp(parseInt(document.getElementById('h').value,10),8,64);
+      if(!confirm(`Cambiar a ${w}×${h} limpiará el lienzo. ¿Continuar?`)) return;
+      W=w; H=h; pixels = createPixels(W,H); pushUndo(); draw();
+    };
+
+    document.getElementById('clear').onclick = ()=>{ if(confirm('¿Limpiar todo?')){ pushUndo(); pixels = createPixels(W,H); draw(); } };
+
+    document.getElementById('exportPNG').onclick = ()=>{
+      // Exportar PNG con transparencia
+      const link = document.createElement('a'); link.download = 'sprite.png'; link.href = canvas.toDataURL('image/png'); link.click();
+    };
+
+    document.getElementById('exportJSON').onclick = ()=>{
+      const data = { w:W, h:H, pixels };
+      const blob = new Blob([JSON.stringify(data)], {type:'application/json'});
+      const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='sprite.json'; a.click(); URL.revokeObjectURL(url);
+    };
+
+    const importInput = document.getElementById('importJSON');
+    document.getElementById('importBtn').onclick = ()=> importInput.click();
+    importInput.onchange = (e)=>{
+      const file = e.target.files?.[0]; if(!file) return; const fr = new FileReader();
+      fr.onload = ()=>{ try{ const d = JSON.parse(fr.result);
+        if(!d || typeof d!=='object' || !Array.isArray(d.pixels)) throw new Error('formato');
+        W = clamp(parseInt(d.w,10),8,64); H = clamp(parseInt(d.h,10),8,64); pixels = d.pixels; document.getElementById('w').value=W; document.getElementById('h').value=H; pushUndo(); draw();
+      }catch(err){ alert('JSON no válido'); } };
+      fr.readAsText(file);
+    };
+
+    document.addEventListener('keydown', (e)=>{
+      if((e.ctrlKey||e.metaKey)&&!e.shiftKey && e.key.toLowerCase()==='z'){ e.preventDefault(); undo(); }
+      else if(((e.ctrlKey||e.metaKey)&& e.key.toLowerCase()==='y') || ((e.ctrlKey||e.metaKey)&& e.shiftKey && e.key.toLowerCase()==='z')){ e.preventDefault(); redo(); }
+      else if(e.key==='1') setTool(Tools.PENCIL);
+      else if(e.key==='2') setTool(Tools.ERASER);
+      else if(e.key==='3') setTool(Tools.DROPPER);
+      else if(e.key==='4') setTool(Tools.FILL);
+    });
+
+    function undo(){ if(!undoStack.length) return; const state = undoStack.pop(); redoStack.push(JSON.stringify(pixels)); pixels = JSON.parse(state); draw(); }
+    function redo(){ if(!redoStack.length) return; const state = redoStack.pop(); undoStack.push(JSON.stringify(pixels)); pixels = JSON.parse(state); draw(); }
+
+    document.getElementById('undo').onclick = undo;
+    document.getElementById('redo').onclick = redo;
+
+    function clamp(n,min,max){ return Math.max(min, Math.min(max, n)); }
+
+    // Autosave localStorage
+    const KEY = 'pixel-editor-state-v1';
+    function saveLS(){ const data = {W,H,SCALE,showGrid,showBG,pixels,palette,currentColor}; localStorage.setItem(KEY, JSON.stringify(data)); }
+    function loadLS(){ try{ const d = JSON.parse(localStorage.getItem(KEY)||'null'); if(!d) return; W=d.W; H=d.H; SCALE=d.SCALE; showGrid=d.showGrid; showBG=d.showBG; pixels=d.pixels; palette=d.palette||palette; currentColor=d.currentColor||currentColor; document.getElementById('w').value=W; document.getElementById('h').value=H; scaleEl.value=SCALE; scaleVal.textContent=SCALE; renderPalette(); }catch{} }
+    window.addEventListener('beforeunload', saveLS);
+
+    // Inicialización
+    loadLS(); draw(); highlightTool();
+  </script>
+</body>
+</html>
